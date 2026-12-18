@@ -1,4 +1,4 @@
-import { describe, expect, mock, test } from 'claude-code/testing'
+import { describe, expect, mock, test, type Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import {
@@ -438,6 +438,70 @@ describe('toolbox', () => {
     expect(await progress.find({ text: /50%/ })).toBeDefined()
     expect(await progress.find({ text: /Step 2 of 4/ })).toBeDefined()
     expect(await progress.find({ text: /Fetch data/ })).toBeDefined()
+  })
+})
+
+describe('zen narration', () => {
+  // The engine's model request: answers what the test sets, calling tools or not.
+  const modelAnswers = (on: On) => {
+    const reply = { answer: '', tools: 0 }
+    on('turn.step', async function* (_$, e) {
+      const toolUses = Array.from({ length: reply.tools }, (_, i) => ({ id: `t${i}`, name: 'Bash', input: {} }))
+      return { turnId: e.turnId, index: e.index, answer: reply.answer, toolUses, stopReason: reply.tools > 0 ? 'tool_use' : 'end_turn', usage: null } as never
+    })
+    return reply
+  }
+  const step = async ($: Engine, index: number, agentId?: string) => {
+    const stream = $.turn.step({ turnId: 'turn-1', index, model: 'model', messageCount: 1, ...(agentId ? { agentId } : {}) })
+    for await (const _ of stream) void _
+    await stream.result
+  }
+  const message = (text: string, isSummary?: true) => ({
+    component: 'AssistantMessage' as const,
+    props: { text, isFirstOfReply: false, ...(isSummary ? { isSummary } : {}) },
+  })
+  const isDrawn = async ($: Engine, text: string, isSummary?: true) => {
+    const row = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...message(text, isSummary) })
+    const drawn = (await row.find({ text: /engine/ })) !== undefined
+    await row.unmount()
+    return drawn
+  }
+  const zenOn = async ($: Engine) => {
+    const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint })
+    const menu = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...pane })
+    await corner.press({ key: 'tools-toggle' })
+    await menu.press({ key: 'zen-on' })
+    await menu.unmount()
+    await corner.unmount()
+  }
+
+  test('with Zen on, text beside tool calls and its summaries draw nothing; the final answer draws', async ($, on) => {
+    engineDraws(on)
+    const reply = modelAnswers(on)
+    await zenOn($)
+
+    Object.assign(reply, { answer: 'Vou ler o arquivo de config.', tools: 1 })
+    await step($, 0)
+    Object.assign(reply, { answer: 'Pronto: a porta e 8080.', tools: 0 })
+    await step($, 1)
+
+    expect(await isDrawn($, 'Vou ler o arquivo de config.')).toBe(false)
+    expect(await isDrawn($, 'Li o arquivo e o servidor.', true)).toBe(false)
+    expect(await isDrawn($, 'Pronto: a porta e 8080.')).toBe(true)
+  })
+
+  test("with Zen off every block draws, and a subagent's text is never recorded", async ($, on) => {
+    engineDraws(on)
+    const reply = modelAnswers(on)
+
+    Object.assign(reply, { answer: 'Vou rodar os testes.', tools: 1 })
+    await step($, 0)
+    expect(await isDrawn($, 'Vou rodar os testes.')).toBe(true)
+
+    await zenOn($)
+    Object.assign(reply, { answer: 'Subagente procurando arquivos.', tools: 1 })
+    await step($, 1, 'agent-1')
+    expect(await isDrawn($, 'Subagente procurando arquivos.')).toBe(true)
   })
 })
 
