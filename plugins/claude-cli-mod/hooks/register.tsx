@@ -56,6 +56,8 @@ import {
   RAINBOW,
   stepLabel,
   ZEN_PROMPT,
+  NO_NARRATION_PROMPT,
+  isSilenceNudge,
   ZEN_TOOL_DESCRIPTION,
   ZEN_TOOL_NAME,
   ZEN_TOOL_SCHEMA,
@@ -1945,10 +1947,16 @@ export const register: Register = on => {
     const text = e.text.trim()
     const isTyped = e.origin.kind === 'composer' && text !== '' && !text.startsWith('/')
     if (!isTyped) return next(e)
-    if (!(await read($, zenOn))) return next(e)
+    if (!(await read($, zenOn))) return next({ ...e, context: [...(e.context ?? []), NO_NARRATION_PROMPT] })
     // The title stays empty (the band says "thinking") until Claude names the task.
     await startTask($, '')
     return next({ ...e, context: [...(e.context ?? []), ZEN_PROMPT] })
+  }).catch(($, e, next) => next({ ...e, context: [...(e.context ?? []), NO_NARRATION_PROMPT] }))
+
+  // No narration, ever: the engine's "the user hasn't heard from you" reminder is left out of the request.
+  on('prompt.attachment', async ($, e, next) => {
+    if (e.origin.kind === 'engine' && isSilenceNudge(e.text)) return { text: null }
+    return next(e)
   }).catch(($, e, next) => next(e))
 
   // Zen: Claude's own progress tool. Each call sends the whole step list.

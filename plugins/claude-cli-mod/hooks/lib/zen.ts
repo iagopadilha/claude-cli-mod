@@ -27,6 +27,15 @@ export const ZEN_PROMPT = [
   'Write text only for the final answer, or for a question you cannot proceed without.',
 ].join(' ')
 
+// Sent with every typed prompt, Zen on or off: the model writes no running commentary.
+export const NO_NARRATION_PROMPT = [
+  'Do not narrate: write no text between tool calls, no "now I will" lines and no step-by-step updates.',
+  'Write text only for the final answer, or for a question you cannot proceed without.',
+].join(' ')
+
+// The engine's reminder that asks the model for a progress line after a quiet stretch.
+export const isSilenceNudge = (text: string): boolean => /hasn['’]t heard from you/i.test(text)
+
 export const ZEN_TOOL_DESCRIPTION =
   'Updates the Zen mode progress band the user watches. Send your whole plan each call: 4 to 5 steps for a normal task (more for a long plan), each with its status ' +
   '(pending, in_progress or completed). Call it when you start a task and every time a step starts or finishes, so the bar fills step by step.'

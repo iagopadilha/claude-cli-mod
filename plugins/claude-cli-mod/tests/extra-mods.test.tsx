@@ -490,6 +490,34 @@ describe('zen narration', () => {
     expect(await isDrawn($, 'Pronto: a porta e 8080.')).toBe(true)
   })
 
+  test("the engine's reminder to report progress never reaches the model; other reminders do", async ($, on) => {
+    engineDraws(on)
+    on('prompt.attachment', (_$, e) => ({ text: e.text }))
+    const nudge = await $.prompt.attachment({
+      type: 'reminder',
+      text: "The user hasn't heard from you in a while — say in a few words what you're doing, then continue.",
+      origin: { kind: 'engine' },
+    } as never)
+    expect(nudge.text).toBeNull()
+    const other = await $.prompt.attachment({ type: 'todo_reminder', text: 'Keep the list current.', origin: { kind: 'engine' } } as never)
+    expect(other.text).toBe('Keep the list current.')
+  })
+
+  test('every typed prompt asks for no narration, Zen on or off', async ($, on) => {
+    engineDraws(on)
+    mock.clock(on)
+    let context: readonly string[] = []
+    on('prompt.submit', (_$, e) => {
+      context = (e as { context?: readonly string[] }).context ?? []
+      return { text: e.text, context }
+    })
+    await $.prompt.submit({ text: 'oi', origin: { kind: 'composer' } } as never)
+    expect(context.some(c => c.includes('Do not narrate'))).toBe(true)
+    await zenOn($)
+    await $.prompt.submit({ text: 'oi de novo', origin: { kind: 'composer' } } as never)
+    expect(context.some(c => c.includes('Do not narrate') && c.includes('Zen mode'))).toBe(true)
+  })
+
   test("with Zen off every block draws, and a subagent's text is never recorded", async ($, on) => {
     engineDraws(on)
     const reply = modelAnswers(on)
