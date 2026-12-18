@@ -96,6 +96,8 @@ const account = atom({ plugin: 'claude-cli-mod', key: 'account' } as const, null
 const accounts = atom({ plugin: 'claude-cli-mod', key: 'accounts' } as const, null)
 const accountsNote = atom({ plugin: 'claude-cli-mod', key: 'accountsNote' } as const, '')
 const isRefreshingAccounts = atom({ plugin: 'claude-cli-mod', key: 'isRefreshingAccounts' } as const, false)
+// Zen: text the model wrote next to tool calls (narration, not the answer); hidden while Zen is on.
+const zenHidden = atom({ plugin: 'claude-cli-mod', key: 'zenHidden' } as const, [])
 
 // The menu's pane: a sidebar in the fullscreen layout, a block above the prompt otherwise.
 // Claude's progress tool, as the model calls it.
@@ -1910,6 +1912,13 @@ export const register: Register = on => {
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) =>
     (await read($, zenOn)) ? $.ui.resolve(e).Box({ display: 'none' }) : next(e),
   )
+  // Zen: only the final answer shows; text written beside tool calls, and its summaries, draw nothing.
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (!(await read($, zenOn))) return next(e)
+    const text = e.props.text.trim()
+    const isNarration = e.props.isSummary === true || (text !== '' && (await read($, zenHidden)).some(h => h.includes(text)))
+    return isNarration ? $.ui.resolve(e).Box({ display: 'none' }) : next(e)
+  })
   on('ui.render', { component: 'ToolProgress' }, async ($, e, next) =>
     (await read($, zenOn)) ? $.ui.resolve(e).Box({ display: 'none' }) : next(e),
   )
@@ -2028,6 +2037,11 @@ export const register: Register = on => {
       await trackModel($, e.model)
     }
     const answered = yield* next(level !== null && e.effort !== undefined ? { ...e, effort: level } : e)
+    // Zen: a response that also calls tools is narration; remember its text to hide it (last 200).
+    if (e.agentId === undefined && answered.toolUses.length > 0 && answered.answer.trim() !== '') {
+      const said = answered.answer.trim()
+      await update($, zenHidden, h => [...h, said].slice(-200))
+    }
     // The main loop's responses keep the prompt cache warm; subagents' do not.
     if (e.agentId === undefined && answered.usage !== null) {
       const at = Date.now()

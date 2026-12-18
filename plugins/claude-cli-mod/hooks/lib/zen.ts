@@ -23,7 +23,8 @@ export const ZEN_PROMPT = [
   'Before you start, call it with your plan: 4 to 5 short steps for a normal task (more only for a long plan such as an orchestration or a loop; the band shows the next few and counts the rest), each naming the main thing done at that moment.',
   'Call it again with the whole list every time a step starts or finishes, so exactly one step is in_progress while you work and the bar fills one step at a time;',
   'never skip from the first call to the last, and mark every step completed when you are done.',
-  'Before acting, say in a sentence what you are about to do and why.',
+  'Do not narrate: write no text between tool calls, no "now I will" lines and no step-by-step updates; the band already shows progress.',
+  'Write text only for the final answer, or for a question you cannot proceed without.',
 ].join(' ')
 
 export const ZEN_TOOL_DESCRIPTION =

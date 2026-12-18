@@ -84,6 +84,7 @@ declare module 'claude-code' {
       accounts: AccountsSnapshot | null
       accountsNote: string
       isRefreshingAccounts: boolean
+      zenHidden: string[]
     }
   }
 }
