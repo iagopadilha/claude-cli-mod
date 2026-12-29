@@ -622,7 +622,7 @@ describe('accounts', () => {
     const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint })
     const answer = await $.command.run(contas)
     expect((answer as { text?: string }).text).toMatch(/^token alt/)
-    expect(await corner.find({ text: /token alt/ })).toBeDefined()
+    expect(await corner.find({ text: /token alt/ })).toBeUndefined()
     expect(await menu.find({ text: /claude-contas token · alt/ })).toBeDefined()
     expect(await menu.find({ text: /not by your \/login/ })).toBeDefined()
     expect(await menu.find({ text: /work.*15%.*35%/ })).toBeDefined()
@@ -632,9 +632,8 @@ describe('accounts', () => {
 
   test('a token started without cc is matched to its token file', async ($, on) => {
     ccSession(on, { HOME: '/home/me', CLAUDE_CODE_OAUTH_TOKEN: 'tok-alt' })
-    const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint })
-    await $.command.run(contas)
-    expect(await corner.find({ text: /token alt/ })).toBeDefined()
+    const answer = await $.command.run(contas)
+    expect((answer as { text?: string }).text).toMatch(/^token alt/)
   })
 
   test('without a token the /login account shows, and which claude-contas account it is', async ($, on) => {
@@ -642,7 +641,7 @@ describe('accounts', () => {
     const menu = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...pane })
     const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint })
     await $.command.run(contas)
-    expect(await corner.find({ text: /login work/ })).toBeDefined()
+    expect(await corner.find({ text: /login work/ })).toBeUndefined()
     expect(await menu.find({ text: /your own \/login · work@example\.com/ })).toBeDefined()
     expect(await menu.find({ text: /same account as work/ })).toBeDefined()
   })

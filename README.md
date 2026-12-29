@@ -69,7 +69,7 @@ passa `CLAUDE_CONTA` e `CLAUDE_CONTAS_DIR`, por onde o mod sabe a conta e a past
 - **Limites:** o mod roda `node status.mjs --json` ao abrir a sessão e a cada 5 minutos (o claude-contas guarda
   a resposta por 2 minutos). A linha da conta atual usa os números da própria sessão (`ao vivo`), os mesmos da
   status line. Passando de 90% da janela de 5h, um aviso indica a conta mais livre.
-- A conta atual também aparece no começo da status line (ou ao lado da dica, com a status line desligada).
+- A conta atual aparece só nesta aba e no `/contas`; a status line não a mostra.
 
 ## Onde ficam os dados
 

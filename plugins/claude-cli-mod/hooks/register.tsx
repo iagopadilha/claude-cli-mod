@@ -1476,8 +1476,6 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
     </Box>
   )
   const snapshot = (await read($, statusOn)) ? await read($, status) : null
-  const me = await read($, account)
-  const tagColor = me === null ? undefined : ACCOUNT_KIND_COLORS[me.kind]
 
   // The engine keeps its mode label (⏵⏵ auto mode on ·) in a column of its own
   // to the left of this tree, so the tree grows into the rest of one row: a
@@ -1485,11 +1483,6 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   if (snapshot === null) {
     return (
       <Box justifyContent="space-between" flexGrow={1} gap={1}>
-        {me !== null && (
-          <Box flexShrink={0}>
-            <Text color={tagColor}>{accountTag(me, true)}</Text>
-          </Box>
-        )}
         <Box flexShrink={1} flexGrow={1}>
           <Text dimColor wrap="truncate">
             {hintText(e.props.hint)}
@@ -1525,22 +1518,13 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   // One row beside the engine's mode label (about MODE_LABEL_COLUMNS wide):
   // the most detailed level that leaves room for the button; past the least
   // detailed one, the model and folder go too.
-  // The account goes first and stays; its email gives way to the name when the row is tight.
-  const free = columns - MODE_LABEL_COLUMNS - label.length - 3
-  const tag = me === null ? '' : accountTag(me, free < 110)
-  const room = free - (tag === '' ? 0 : tag.length + 3)
+  const room = columns - MODE_LABEL_COLUMNS - label.length - 3
   const fits = (d: Detail, withHead: boolean) =>
     statsWidth(`${ctxPercent}%${ctxTokens}`, limits, cacheText, d) + (withHead ? head.length + 3 : 0) <= room
   const showHead = fits(2, true)
   const detail: Detail = ([0, 1, 2] as const).find(d => fits(d, showHead)) ?? 2
 
   const stats = [
-    tag !== '' && (
-      <Text key="account">
-        <Text bold color={tagColor}>{tag}</Text>
-        {sep}
-      </Text>
-    ),
     showHead && (
       <Text key="head">
         <Text color={STATUS_CYAN}>{model}</Text>

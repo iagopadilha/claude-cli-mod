@@ -86,7 +86,7 @@ export function freest(snapshot: AccountsSnapshot, exclude: string | null): Acco
   )
 }
 
-// What the status line writes for the account: `token work`, `login work@example.com`.
+// The account in one line, for /contas and the limit warning: `token work`, `login work@example.com`.
 // `short` drops the email's domain.
 export function accountTag(account: CurrentAccount, short = false): string {
   if (account.kind === 'token') return `token ${account.name ?? '?'}`
