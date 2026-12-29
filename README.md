@@ -20,7 +20,8 @@ Mantido por [iagopadilha](https://github.com/iagopadilha).
 - **Temas** do Claude Code vindos do [terminalcolors.com](https://terminalcolors.com), com busca, e a opção de
   voltar ao padrão do Claude Code.
 - **Modelo, esforço (effort) e modo de permissão**, tanto o da sessão quanto o padrão das próximas sessões.
-- **Status line** com modelo, branch, contexto, limites de uso e estado do cache.
+- **Status line** com modelo, branch, contexto, limites de uso e estado do cache. O contexto é medido sobre a janela
+  configurada (por exemplo `290k/400k`), não sobre o limite do modelo. No app desktop ela mostra só contexto e limites.
 - **Idioma** do menu em inglês ou português (na aba Status e Config).
 - **Contas:** diz em que conta a sessão roda e se é um token (aberto pelo `cc` do claude-contas) ou o seu
   `/login`; lista os limites de 5h e da semana de todas as contas, quais estão disponíveis e qual é a mais livre.

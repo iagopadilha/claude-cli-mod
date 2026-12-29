@@ -30,6 +30,17 @@ export const fmtDuration = (ms: number): string => {
   return `${Math.floor(h / 24)}d${String(h % 24).padStart(2, '0')}h`
 }
 
+// The context against the window the session really has: the compaction window when
+// one is configured (say 400k), which is smaller than the model's own (1M).
+export const contextFill = (
+  context: { tokens?: number; percent?: number; window: number; breakdown?: { rawMaxTokens: number } },
+): { percent: number | null; tokens: number | null; window: number } => {
+  const window = context.breakdown?.rawMaxTokens || context.window
+  const tokens = context.tokens ?? null
+  const percent = tokens !== null && window > 0 ? Math.min(100, Math.round((tokens / window) * 100)) : (context.percent ?? null)
+  return { percent, tokens, window }
+}
+
 // How many of the bar's cells are filled at `percent`.
 export const barFill = (percent: number): number =>
   Math.floor((Math.min(Math.max(percent, 0), 100) * BAR_WIDTH) / 100)

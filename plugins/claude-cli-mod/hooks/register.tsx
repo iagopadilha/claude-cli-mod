@@ -24,6 +24,7 @@ import {
   barFill,
   cacheState,
   colorFor,
+  contextFill,
   type Detail,
   fmtDuration,
   fmtTokens,
@@ -590,7 +591,8 @@ async function loadSettings($: EngineInterface) {
 // Gathers what the status line draws: the model, the folder and branch, the
 // context window and the rate limits, as Claude Code's own status line has them.
 async function refreshStatus($: EngineInterface) {
-  const [model, cwd, usage] = await Promise.all([$.session.model(), $.session.cwd(), $.session.usage()])
+  const [model, cwd, usage] = await Promise.all([$.session.model(), $.session.cwd(), $.session.usage({ breakdown: 'summary' }).catch(() => $.session.usage())])
+  const ctx = contextFill(usage.context)
   let branch = ''
   try {
     const ran = await $.process.run(['git', '-C', cwd, 'branch', '--show-current'])
@@ -607,9 +609,9 @@ async function refreshStatus($: EngineInterface) {
     model,
     dir: cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd,
     branch,
-    ctxPercent: usage.context.percent ?? null,
-    ctxTokens: usage.context.tokens ?? null,
-    ctxWindow: usage.context.window,
+    ctxPercent: ctx.percent,
+    ctxTokens: ctx.tokens,
+    ctxWindow: ctx.window,
     limits,
   }
   await update($, status, () => snapshot)
@@ -1494,7 +1496,10 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   }
 
   const now = await read($, statusClock)
-  const cache = cacheState(await read($, lastResponseAt), now)
+  // The apps show the model and effort beside this row and leave it little room:
+  // there it holds the context and the limits alone.
+  const isTerminal = e.surface === 'terminal'
+  const cache = isTerminal ? cacheState(await read($, lastResponseAt), now) : null
   const columns = e.viewport?.columns ?? 120
   const sep = <Text dimColor>{' │ '}</Text>
   const bar = (percent: number, color: string) => (
@@ -1505,8 +1510,7 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   )
 
   const ctxPercent = Math.round(snapshot.ctxPercent ?? 0)
-  const ctxTokens =
-    snapshot.ctxTokens === null ? '' : ` ${fmtTokens(snapshot.ctxTokens)}${snapshot.ctxWindow ? `/${fmtTokens(snapshot.ctxWindow)}` : ''}`
+  const ctxTokens = ` ${fmtTokens(snapshot.ctxTokens ?? 0)}${snapshot.ctxWindow ? `/${fmtTokens(snapshot.ctxWindow)}` : ''}`
   const limits = snapshot.limits.map(l => ({
     ...l,
     percentText: `${l.percent}%`,
@@ -1521,8 +1525,8 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   const room = columns - MODE_LABEL_COLUMNS - label.length - 3
   const fits = (d: Detail, withHead: boolean) =>
     statsWidth(`${ctxPercent}%${ctxTokens}`, limits, cacheText, d) + (withHead ? head.length + 3 : 0) <= room
-  const showHead = fits(2, true)
-  const detail: Detail = ([0, 1, 2] as const).find(d => fits(d, showHead)) ?? 2
+  const showHead = isTerminal && fits(2, true)
+  const detail: Detail = isTerminal ? (([0, 1, 2] as const).find(d => fits(d, showHead)) ?? 2) : 2
 
   const stats = [
     showHead && (
