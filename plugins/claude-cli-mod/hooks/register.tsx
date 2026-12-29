@@ -516,6 +516,16 @@ async function trackModel($: EngineInterface, id: string) {
   if (id !== (await read($, sessionModel))) await update($, sessionModel, () => id)
 }
 
+// A typed /model shows on the status line without waiting for the next response.
+async function refreshIfModelChanged($: EngineInterface) {
+  const shown = await read($, status)
+  if (shown === null || !(await read($, statusOn))) return
+  const id = await $.session.model()
+  if (id === shown.model) return
+  await trackModel($, id)
+  await refreshStatus($)
+}
+
 // permissions.defaultMode in ~/.claude/settings.json: the mode new sessions
 // start in. A running session's mode is shift+tab's; a mod cannot set it.
 async function setDefaultMode($: EngineInterface, next: Mode) {
@@ -1496,8 +1506,8 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   }
 
   const now = await read($, statusClock)
-  // The apps show the model and effort beside this row and leave it little room:
-  // there it holds the context and the limits alone.
+  // The apps leave this row little room: there it holds the model, the context and
+  // the limits, without the effort, the branch and the cache.
   const isTerminal = e.surface === 'terminal'
   const cache = isTerminal ? cacheState(await read($, lastResponseAt), now) : null
   const columns = e.viewport?.columns ?? 120
@@ -1518,26 +1528,25 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   }))
   const cacheText = cache === null ? '' : `● cache ${cache}`
   const model = prettyModel(snapshot.model)
-  const head = `${model}${shownEffort === null || shownEffort === undefined ? '' : ` ${shownEffort}`}${snapshot.branch === '' ? '' : ` · ${snapshot.branch}`}`
+  const effortText = isTerminal && shownEffort ? ` ${shownEffort}` : ''
+  const branchText = isTerminal && snapshot.branch !== '' ? ` · ${snapshot.branch}` : ''
   // One row beside the engine's mode label (about MODE_LABEL_COLUMNS wide):
   // the most detailed level that leaves room for the button; past the least
-  // detailed one, the model and folder go too.
+  // detailed one, the branch goes too. The model always stays, right after the mode.
   const room = columns - MODE_LABEL_COLUMNS - label.length - 3
-  const fits = (d: Detail, withHead: boolean) =>
-    statsWidth(`${ctxPercent}%${ctxTokens}`, limits, cacheText, d) + (withHead ? head.length + 3 : 0) <= room
-  const showHead = isTerminal && fits(2, true)
-  const detail: Detail = isTerminal ? (([0, 1, 2] as const).find(d => fits(d, showHead)) ?? 2) : 2
+  const fits = (d: Detail, withBranch: boolean) =>
+    statsWidth(`${ctxPercent}%${ctxTokens}`, limits, cacheText, d) + model.length + effortText.length + (withBranch ? branchText.length : 0) + 3 <= room
+  const showBranch = branchText !== '' && fits(2, true)
+  const detail: Detail = isTerminal ? (([0, 1, 2] as const).find(d => fits(d, showBranch)) ?? 2) : 2
 
   const stats = [
-    showHead && (
-      <Text key="head">
-        <Text color={STATUS_CYAN}>{model}</Text>
-        {shownEffort ? <Text color={STATUS_CYAN}>{` ${shownEffort}`}</Text> : null}
-        {snapshot.branch !== '' && <Text dimColor> · </Text>}
-        {snapshot.branch !== '' && <Text color={STATUS_GREEN}>{snapshot.branch}</Text>}
-        {sep}
-      </Text>
-    ),
+    <Text key="head">
+      <Text bold color={STATUS_CYAN}>{model}</Text>
+      {effortText !== '' && <Text color={STATUS_CYAN}>{effortText}</Text>}
+      {showBranch && <Text dimColor> · </Text>}
+      {showBranch && <Text color={STATUS_GREEN}>{snapshot.branch}</Text>}
+      {sep}
+    </Text>,
     <Text key="ctx">
       <Text>ctx </Text>
       {detail === 0 && bar(ctxPercent, colorFor(ctxPercent))}
@@ -1737,6 +1746,7 @@ export const register: Register = on => {
     statusTicker?.cancel()
     statusTicker = $.clock.every(15_000, () => {
       void update($, statusClock, () => Date.now())
+      void refreshIfModelChanged($).catch(() => {})
     })
     void refreshAccounts($)
       .then(() => warnNearLimit($))
