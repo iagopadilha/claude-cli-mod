@@ -18,7 +18,7 @@ import { backgroundPill, barFill, cacheState, CACHE_TTL_MS, colorFor, contextFil
 import { accountForEmail, accountTag, freest, parseEntries, parseSnapshot, withLive } from '../hooks/lib/accounts'
 
 const PLUGIN = 'claude-cli-mod'
-const SURFACES = ['terminal', 'desktop'] as const
+const SURFACES = ['terminal'] as const
 
 const DRACULA = `name: Dracula Default
 accent: "#ff79c6"
@@ -335,8 +335,8 @@ describe('toolbox', () => {
     expect(await corner.find({ text: /Opus 5\.5/ })).toBeDefined()
     expect(await corner.find({ text: /ctx.*6%.*24k\/400k/ })).toBeDefined()
     const app = await $.ui.mount({ plugin: PLUGIN, surface: 'desktop', ...hint })
-    expect(await app.find({ text: /ctx.*6%.*24k\/400k/ })).toBeDefined()
-    expect(await app.find({ text: /Opus 5\.5 │ ctx/ })).toBeDefined()
+    expect(await app.find({ text: /\S/ })).toBeUndefined()
+    expect(await app.find({ key: 'tools-toggle' })).toBeUndefined()
     await app.unmount()
     // A tight row drops the branch and keeps the model.
     const tight = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint, viewport: { columns: 60, rows: 30 } } as never)

@@ -1461,6 +1461,8 @@ function hintText(hint: string) {
 // A draw that throws makes the engine draw its own line, without the button: the
 // button row is the fallback, so the menu button is always there.
 async function drawPromptHint($: EngineInterface, e: RenderInput<'PromptHint'>) {
+  // The desktop app shows the model, the effort and the usage itself: nothing is drawn there.
+  if (e.surface === 'desktop') return $.ui.resolve(e).Box({ display: 'none' })
   try {
     return await drawPromptHintRow($, e)
   } catch {
@@ -1506,7 +1508,7 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   }
 
   const now = await read($, statusClock)
-  // The apps leave this row little room: there it holds the model, the context and
+  // The mobile app leaves this row little room: there it holds the model, the context and
   // the limits, without the effort, the branch and the cache.
   const isTerminal = e.surface === 'terminal'
   const cache = isTerminal ? cacheState(await read($, lastResponseAt), now) : null
