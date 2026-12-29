@@ -20,7 +20,9 @@ Mantido por [iagopadilha](https://github.com/iagopadilha).
 - **Temas** do Claude Code vindos do [terminalcolors.com](https://terminalcolors.com), com busca, e a opção de
   voltar ao padrão do Claude Code.
 - **Modelo, esforço (effort) e modo de permissão**, tanto o da sessão quanto o padrão das próximas sessões.
-- **Status line** com modelo, branch, contexto, limites de uso e estado do cache.
+- **Status line** com modelo, branch, contexto, limites de uso e estado do cache. O contexto é medido sobre a janela
+  configurada (por exemplo `290k/400k`), não sobre o limite do modelo. O modelo fica
+  sempre visível, logo depois do modo de permissão. No app desktop ela mostra só modelo, contexto e limites.
 - **Idioma** do menu em inglês ou português (na aba Status e Config).
 - **Contas:** diz em que conta a sessão roda e se é um token (aberto pelo `cc` do claude-contas) ou o seu
   `/login`; lista os limites de 5h e da semana de todas as contas, quais estão disponíveis e qual é a mais livre.
@@ -69,7 +71,7 @@ passa `CLAUDE_CONTA` e `CLAUDE_CONTAS_DIR`, por onde o mod sabe a conta e a past
 - **Limites:** o mod roda `node status.mjs --json` ao abrir a sessão e a cada 5 minutos (o claude-contas guarda
   a resposta por 2 minutos). A linha da conta atual usa os números da própria sessão (`ao vivo`), os mesmos da
   status line. Passando de 90% da janela de 5h, um aviso indica a conta mais livre.
-- A conta atual também aparece no começo da status line (ou ao lado da dica, com a status line desligada).
+- A conta atual aparece só nesta aba e no `/contas`; a status line não a mostra.
 
 ## Onde ficam os dados
 

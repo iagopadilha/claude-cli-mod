@@ -24,6 +24,7 @@ import {
   barFill,
   cacheState,
   colorFor,
+  contextFill,
   type Detail,
   fmtDuration,
   fmtTokens,
@@ -515,6 +516,16 @@ async function trackModel($: EngineInterface, id: string) {
   if (id !== (await read($, sessionModel))) await update($, sessionModel, () => id)
 }
 
+// A typed /model shows on the status line without waiting for the next response.
+async function refreshIfModelChanged($: EngineInterface) {
+  const shown = await read($, status)
+  if (shown === null || !(await read($, statusOn))) return
+  const id = await $.session.model()
+  if (id === shown.model) return
+  await trackModel($, id)
+  await refreshStatus($)
+}
+
 // permissions.defaultMode in ~/.claude/settings.json: the mode new sessions
 // start in. A running session's mode is shift+tab's; a mod cannot set it.
 async function setDefaultMode($: EngineInterface, next: Mode) {
@@ -590,7 +601,8 @@ async function loadSettings($: EngineInterface) {
 // Gathers what the status line draws: the model, the folder and branch, the
 // context window and the rate limits, as Claude Code's own status line has them.
 async function refreshStatus($: EngineInterface) {
-  const [model, cwd, usage] = await Promise.all([$.session.model(), $.session.cwd(), $.session.usage()])
+  const [model, cwd, usage] = await Promise.all([$.session.model(), $.session.cwd(), $.session.usage({ breakdown: 'summary' }).catch(() => $.session.usage())])
+  const ctx = contextFill(usage.context)
   let branch = ''
   try {
     const ran = await $.process.run(['git', '-C', cwd, 'branch', '--show-current'])
@@ -607,9 +619,9 @@ async function refreshStatus($: EngineInterface) {
     model,
     dir: cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || cwd,
     branch,
-    ctxPercent: usage.context.percent ?? null,
-    ctxTokens: usage.context.tokens ?? null,
-    ctxWindow: usage.context.window,
+    ctxPercent: ctx.percent,
+    ctxTokens: ctx.tokens,
+    ctxWindow: ctx.window,
     limits,
   }
   await update($, status, () => snapshot)
@@ -1476,8 +1488,6 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
     </Box>
   )
   const snapshot = (await read($, statusOn)) ? await read($, status) : null
-  const me = await read($, account)
-  const tagColor = me === null ? undefined : ACCOUNT_KIND_COLORS[me.kind]
 
   // The engine keeps its mode label (⏵⏵ auto mode on ·) in a column of its own
   // to the left of this tree, so the tree grows into the rest of one row: a
@@ -1485,11 +1495,6 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   if (snapshot === null) {
     return (
       <Box justifyContent="space-between" flexGrow={1} gap={1}>
-        {me !== null && (
-          <Box flexShrink={0}>
-            <Text color={tagColor}>{accountTag(me, true)}</Text>
-          </Box>
-        )}
         <Box flexShrink={1} flexGrow={1}>
           <Text dimColor wrap="truncate">
             {hintText(e.props.hint)}
@@ -1501,7 +1506,10 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   }
 
   const now = await read($, statusClock)
-  const cache = cacheState(await read($, lastResponseAt), now)
+  // The apps leave this row little room: there it holds the model, the context and
+  // the limits, without the effort, the branch and the cache.
+  const isTerminal = e.surface === 'terminal'
+  const cache = isTerminal ? cacheState(await read($, lastResponseAt), now) : null
   const columns = e.viewport?.columns ?? 120
   const sep = <Text dimColor>{' │ '}</Text>
   const bar = (percent: number, color: string) => (
@@ -1512,8 +1520,7 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   )
 
   const ctxPercent = Math.round(snapshot.ctxPercent ?? 0)
-  const ctxTokens =
-    snapshot.ctxTokens === null ? '' : ` ${fmtTokens(snapshot.ctxTokens)}${snapshot.ctxWindow ? `/${fmtTokens(snapshot.ctxWindow)}` : ''}`
+  const ctxTokens = ` ${fmtTokens(snapshot.ctxTokens ?? 0)}${snapshot.ctxWindow ? `/${fmtTokens(snapshot.ctxWindow)}` : ''}`
   const limits = snapshot.limits.map(l => ({
     ...l,
     percentText: `${l.percent}%`,
@@ -1521,35 +1528,25 @@ async function drawPromptHintRow($: EngineInterface, e: RenderInput<'PromptHint'
   }))
   const cacheText = cache === null ? '' : `● cache ${cache}`
   const model = prettyModel(snapshot.model)
-  const head = `${model}${shownEffort === null || shownEffort === undefined ? '' : ` ${shownEffort}`}${snapshot.branch === '' ? '' : ` · ${snapshot.branch}`}`
+  const effortText = isTerminal && shownEffort ? ` ${shownEffort}` : ''
+  const branchText = isTerminal && snapshot.branch !== '' ? ` · ${snapshot.branch}` : ''
   // One row beside the engine's mode label (about MODE_LABEL_COLUMNS wide):
   // the most detailed level that leaves room for the button; past the least
-  // detailed one, the model and folder go too.
-  // The account goes first and stays; its email gives way to the name when the row is tight.
-  const free = columns - MODE_LABEL_COLUMNS - label.length - 3
-  const tag = me === null ? '' : accountTag(me, free < 110)
-  const room = free - (tag === '' ? 0 : tag.length + 3)
-  const fits = (d: Detail, withHead: boolean) =>
-    statsWidth(`${ctxPercent}%${ctxTokens}`, limits, cacheText, d) + (withHead ? head.length + 3 : 0) <= room
-  const showHead = fits(2, true)
-  const detail: Detail = ([0, 1, 2] as const).find(d => fits(d, showHead)) ?? 2
+  // detailed one, the branch goes too. The model always stays, right after the mode.
+  const room = columns - MODE_LABEL_COLUMNS - label.length - 3
+  const fits = (d: Detail, withBranch: boolean) =>
+    statsWidth(`${ctxPercent}%${ctxTokens}`, limits, cacheText, d) + model.length + effortText.length + (withBranch ? branchText.length : 0) + 3 <= room
+  const showBranch = branchText !== '' && fits(2, true)
+  const detail: Detail = isTerminal ? (([0, 1, 2] as const).find(d => fits(d, showBranch)) ?? 2) : 2
 
   const stats = [
-    tag !== '' && (
-      <Text key="account">
-        <Text bold color={tagColor}>{tag}</Text>
-        {sep}
-      </Text>
-    ),
-    showHead && (
-      <Text key="head">
-        <Text color={STATUS_CYAN}>{model}</Text>
-        {shownEffort ? <Text color={STATUS_CYAN}>{` ${shownEffort}`}</Text> : null}
-        {snapshot.branch !== '' && <Text dimColor> · </Text>}
-        {snapshot.branch !== '' && <Text color={STATUS_GREEN}>{snapshot.branch}</Text>}
-        {sep}
-      </Text>
-    ),
+    <Text key="head">
+      <Text bold color={STATUS_CYAN}>{model}</Text>
+      {effortText !== '' && <Text color={STATUS_CYAN}>{effortText}</Text>}
+      {showBranch && <Text dimColor> · </Text>}
+      {showBranch && <Text color={STATUS_GREEN}>{snapshot.branch}</Text>}
+      {sep}
+    </Text>,
     <Text key="ctx">
       <Text>ctx </Text>
       {detail === 0 && bar(ctxPercent, colorFor(ctxPercent))}
@@ -1749,6 +1746,7 @@ export const register: Register = on => {
     statusTicker?.cancel()
     statusTicker = $.clock.every(15_000, () => {
       void update($, statusClock, () => Date.now())
+      void refreshIfModelChanged($).catch(() => {})
     })
     void refreshAccounts($)
       .then(() => warnNearLimit($))

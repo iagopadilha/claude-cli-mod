@@ -14,7 +14,7 @@ import {
   type WtSettings,
 } from '../hooks/lib/palette'
 import { barCells, percentOf, stepLabel, visibleSteps } from '../hooks/lib/zen'
-import { backgroundPill, barFill, cacheState, CACHE_TTL_MS, colorFor, fmtDuration, fmtTokens } from '../hooks/lib/status'
+import { backgroundPill, barFill, cacheState, CACHE_TTL_MS, colorFor, contextFill, fmtDuration, fmtTokens } from '../hooks/lib/status'
 import { accountForEmail, accountTag, freest, parseEntries, parseSnapshot, withLive } from '../hooks/lib/accounts'
 
 const PLUGIN = 'claude-cli-mod'
@@ -49,7 +49,7 @@ terminal_colors:
 
 const band = (bodyColumns = 80) => ({
   component: 'AbovePrompt' as const,
-  props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns, scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns, scroll: { offset: 0, bodyRows: 20 }, view: {} },
 })
 
 const pane = {
@@ -165,6 +165,13 @@ describe('status line', () => {
     expect(cacheState(null, 1000)).toBe(null)
     expect(cacheState(0, CACHE_TTL_MS - 1)).toBe('ok')
     expect(cacheState(0, CACHE_TTL_MS)).toBe('over')
+  })
+
+  test('the context is measured against the configured window, not the model one', async () => {
+    const context = { tokens: 290_000, percent: 29, window: 1_000_000 }
+    expect(contextFill({ ...context, breakdown: { rawMaxTokens: 400_000 } })).toEqual({ percent: 73, tokens: 290_000, window: 400_000 })
+    expect(contextFill(context)).toEqual({ percent: 29, tokens: 290_000, window: 1_000_000 })
+    expect(contextFill({ window: 1_000_000, breakdown: { rawMaxTokens: 400_000 } })).toEqual({ percent: null, tokens: null, window: 400_000 })
   })
 
   test("reads the engine's shell and monitor pill out of its hint", async () => {
@@ -308,7 +315,7 @@ describe('toolbox', () => {
     on('session.model', () => ({ value: 'claude-opus-5-5' }))
     on('session.cwd', () => ({ value: '/work/ClaudeMods' }))
     on('session.usage', () => ({
-      value: { context: { percent: 12, tokens: 24_000, window: 200_000 }, rateLimits: [] },
+      value: { context: { percent: 3, tokens: 24_000, window: 1_000_000, breakdown: { rawMaxTokens: 400_000 } }, rateLimits: [] },
     }) as never)
     on('process.run', () => ({ value: { exitCode: 0, stdout: 'main\n', stderr: '' } }) as never)
     const menu = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...pane })
@@ -326,6 +333,16 @@ describe('toolbox', () => {
     const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...busy })
     expect((await corner.find({ key: 'background-tasks' }))?.text).toMatch(/1 shell, 1 monitor/)
     expect(await corner.find({ text: /Opus 5\.5/ })).toBeDefined()
+    expect(await corner.find({ text: /ctx.*6%.*24k\/400k/ })).toBeDefined()
+    const app = await $.ui.mount({ plugin: PLUGIN, surface: 'desktop', ...hint })
+    expect(await app.find({ text: /ctx.*6%.*24k\/400k/ })).toBeDefined()
+    expect(await app.find({ text: /Opus 5\.5 │ ctx/ })).toBeDefined()
+    await app.unmount()
+    // A tight row drops the branch and keeps the model.
+    const tight = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint, viewport: { columns: 60, rows: 30 } } as never)
+    expect(await tight.find({ text: /Opus 5\.5/ })).toBeDefined()
+    expect(await tight.find({ text: /· main/ })).toBeUndefined()
+    await tight.unmount()
     expect(await corner.find({ key: 'tools-toggle' })).toBeDefined()
     await corner.press({ key: 'background-tasks' })
     expect(ran).toEqual(['tasks'])
@@ -622,7 +639,7 @@ describe('accounts', () => {
     const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint })
     const answer = await $.command.run(contas)
     expect((answer as { text?: string }).text).toMatch(/^token alt/)
-    expect(await corner.find({ text: /token alt/ })).toBeDefined()
+    expect(await corner.find({ text: /token alt/ })).toBeUndefined()
     expect(await menu.find({ text: /claude-contas token · alt/ })).toBeDefined()
     expect(await menu.find({ text: /not by your \/login/ })).toBeDefined()
     expect(await menu.find({ text: /work.*15%.*35%/ })).toBeDefined()
@@ -632,9 +649,8 @@ describe('accounts', () => {
 
   test('a token started without cc is matched to its token file', async ($, on) => {
     ccSession(on, { HOME: '/home/me', CLAUDE_CODE_OAUTH_TOKEN: 'tok-alt' })
-    const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint })
-    await $.command.run(contas)
-    expect(await corner.find({ text: /token alt/ })).toBeDefined()
+    const answer = await $.command.run(contas)
+    expect((answer as { text?: string }).text).toMatch(/^token alt/)
   })
 
   test('without a token the /login account shows, and which claude-contas account it is', async ($, on) => {
@@ -642,7 +658,7 @@ describe('accounts', () => {
     const menu = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...pane })
     const corner = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', ...hint })
     await $.command.run(contas)
-    expect(await corner.find({ text: /login work/ })).toBeDefined()
+    expect(await corner.find({ text: /login work/ })).toBeUndefined()
     expect(await menu.find({ text: /your own \/login · work@example\.com/ })).toBeDefined()
     expect(await menu.find({ text: /same account as work/ })).toBeDefined()
   })
