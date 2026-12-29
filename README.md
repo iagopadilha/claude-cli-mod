@@ -22,7 +22,8 @@ Mantido por [iagopadilha](https://github.com/iagopadilha).
 - **Modelo, esforço (effort) e modo de permissão**, tanto o da sessão quanto o padrão das próximas sessões.
 - **Status line** com modelo, branch, contexto, limites de uso e estado do cache. O contexto é medido sobre a janela
   configurada (por exemplo `290k/400k`), não sobre o limite do modelo. O modelo fica
-  sempre visível, logo depois do modo de permissão. No app desktop ela mostra só modelo, contexto e limites.
+  sempre visível, logo depois do modo de permissão. No app desktop nada é desenhado (nem o
+  botão do menu); o `/tools` continua funcionando.
 - **Idioma** do menu em inglês ou português (na aba Status e Config).
 - **Contas:** diz em que conta a sessão roda e se é um token (aberto pelo `cc` do claude-contas) ou o seu
   `/login`; lista os limites de 5h e da semana de todas as contas, quais estão disponíveis e qual é a mais livre.
